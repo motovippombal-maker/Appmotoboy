@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cloudflareRequestBlock } from "../lib/config/worker-origin.mjs";
+import { cloudflareStaticAssetResponse } from "../lib/config/worker-assets.mjs";
 import { cloudflareBuildEnvironment, validateSupabasePublicKey } from "../scripts/cloudflare-config.mjs";
 
 const production = { MOTO_DEPLOYMENT_TARGET: "production", NEXT_PUBLIC_SITE_URL: "https://appmotoboy.unit.test" };
@@ -50,4 +51,26 @@ test("preview requires an isolated project and never copies production marketpla
   assert.equal(preview.vars.MOTO_DEPLOYMENT_TARGET, "preview");
   assert.ok(!Object.keys(preview.vars).some((name) => name.startsWith("MARKETPLACE_PRODUCTION_")));
   assert.throws(() => cloudflareBuildEnvironment({ ...env, NEXT_PUBLIC_SUPABASE_URL: env.MARKETPLACE_PRODUCTION_SUPABASE_URL, MARKETPLACE_TEST_SUPABASE_URL: env.MARKETPLACE_PRODUCTION_SUPABASE_URL }), /Preview não pode usar/);
+});
+test("framework JS/CSS read requests use ASSETS and preserve its MIME and caching", async () => {
+  for (const method of ["GET", "HEAD"]) for (const [pathname, mime] of [["chunks/index.js", "text/javascript; charset=utf-8"], ["css/layout.css", "text/css; charset=utf-8"]]) {
+    const request = new Request(`https://appmotoboy.unit.test/_next/static/${pathname}?v=1`, { method });
+    const native = new Response(method === "GET" ? "asset" : null, { headers: { "Content-Type": mime, "Cache-Control": "public, max-age=31536000, immutable" } });
+    const forwarded: Request[] = [];
+    const response = await cloudflareStaticAssetResponse(request, { ASSETS: { fetch: async (input) => { forwarded.push(input); return native; } } });
+    assert.equal(response, native);
+    assert.deepEqual(forwarded, [request]);
+    assert.equal(response?.headers.get("Content-Type"), mime);
+    assert.equal(response?.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  }
+});
+test("asset delegation never intercepts app/API/service-worker routes or writes", () => {
+  const unexpected = { ASSETS: { fetch: async () => { throw new Error("Unexpected asset dispatch"); } } };
+  for (const pathname of ["/compras", "/comerciante", "/api/marketplace/stores", "/sw.js", "/_next/staticity/a.js", "/_next/static"]) {
+    assert.equal(cloudflareStaticAssetResponse(new Request(`https://appmotoboy.unit.test${pathname}`), unexpected), null);
+  }
+  assert.equal(cloudflareStaticAssetResponse(new Request("https://appmotoboy.unit.test/_next/static/chunks/index.js", { method: "POST" }), unexpected), null);
+  const missing = cloudflareStaticAssetResponse(new Request("https://appmotoboy.unit.test/_next/static/css/layout.css"), {});
+  assert.ok(missing instanceof Response);
+  assert.equal(missing.status, 503);
 });
