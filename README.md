@@ -78,7 +78,7 @@ npm run build:vercel
 npm run test:production
 ```
 
-O caminho principal de publicação é Next.js nativo na Vercel: `npm run build:vercel` valida esse build e `vercel.json` o seleciona na plataforma. `npm run build` mantém Vinext/Cloudflare como caminho secundário de desenvolvimento e validação; não há deploy Cloudflare homologado nesta etapa. Execute `test:production` após os builds, pois ele verifica os bundles gerados. Para configuração e futura publicação deliberada, siga [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md). Nenhum comando de deploy faz parte desta etapa.
+Para publicar o Worker `appmotoboy` a partir da `main`, siga o [roteiro de Cloudflare Workers](docs/CLOUDFLARE_WORKERS.md). O build dedicado usa Vinext, mantém os dados no Supabase e gera os assets, APIs e service worker com `npm run build:cloudflare`. Durante a transição, `npm run build:vercel` continua disponível. A configuração anterior está em [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md).
 
 Sem as variáveis reais do Supabase, `build:vercel` interrompe corretamente na validação do ambiente. Para conferir apenas a compilação nesse caso, use `npx next build --experimental-build-mode compile` e depois `npx tsc --noEmit`. O modo `compile` não executa a prerenderização nem a checagem de tipos do App Router; esses comandos não substituem o build completo de publicação.
 
